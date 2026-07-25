@@ -1,0 +1,133 @@
+-- Put this in a LocalScript
+
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local workspace = game:GetService("Workspace")
+
+local isAutoFarmEnabled = false
+
+local function getCharacterRoot()
+	local character = player.Character or player.CharacterAdded:Wait()
+	return character:WaitForChild("HumanoidRootPart")
+end
+
+local root = getCharacterRoot()
+local slotsFolder = workspace.Bases.Base18.Slots
+
+local function findModels(folder)
+	local found = {}
+	for _, descendant in ipairs(folder:GetDescendants()) do
+		if descendant:IsA("Model") then
+			table.insert(found, descendant)
+		end
+	end
+	return found
+end
+
+local function findProximityPrompt(model)
+	for _, descendant in ipairs(model:GetDescendants()) do
+		if descendant:IsA("ProximityPrompt") then
+			return descendant
+		end
+	end
+	return nil
+end
+
+local function teleportTo(target)
+	root = getCharacterRoot()
+	if not root then
+		return
+	end
+
+	if typeof(target) == "Instance" then
+		local part = target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart")
+		if part then
+			root.CFrame = part.CFrame + Vector3.new(0, 5, 0)
+			return
+		end
+	end
+
+	if typeof(target) == "CFrame" then
+		root.CFrame = target
+	end
+end
+
+local function triggerPrompt(prompt)
+	if not prompt then
+		return
+	end
+
+	pcall(function()
+		if prompt.InputHoldBegin then
+			prompt.HoldDuration = 0
+			prompt:InputHoldBegin()
+			prompt:InputHoldEnd()
+		elseif prompt.InputButtonDown then
+			prompt:InputButtonDown()
+		elseif prompt.Trigger then
+			prompt:Trigger()
+		end
+	end)
+end
+
+local function loadRayfield()
+	local success, library = pcall(function()
+		return loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+	end)
+
+	if success then
+		return library
+	end
+
+	return nil
+end
+
+local Rayfield = loadRayfield()
+
+if Rayfield then
+	local Window = Rayfield:CreateWindow({
+		Name = "Auto Farm",
+		LoadingTitle = "Auto Farm",
+		LoadingSubtitle = "by Copilot",
+		ConfigurationSaving = false,
+		KeySystem = false,
+	})
+
+	local MainTab = Window:CreateTab("Main", 4483362458)
+	MainTab:CreateToggle({
+		Name = "🤖 Auto Farm",
+		CurrentValue = false,
+		Flag = "AutoFarm",
+		Callback = function(value)
+			isAutoFarmEnabled = value
+		end,
+	})
+end
+
+task.spawn(function()
+	while true do
+		task.wait()
+		if not isAutoFarmEnabled then
+			continue
+		end
+
+		local models = findModels(slotsFolder)
+		if #models == 0 then
+			task.wait(1)
+			continue
+		end
+
+		local model = models[1]
+		if model then
+			teleportTo(model)
+			task.wait(1)
+
+			local prompt = findProximityPrompt(model)
+			triggerPrompt(prompt)
+
+			task.wait(1)
+			teleportTo(CFrame.new(-76, 6, -712))
+			task.wait(1)
+		end
+	end
+end)
