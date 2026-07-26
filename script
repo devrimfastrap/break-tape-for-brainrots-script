@@ -3,8 +3,15 @@
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 local workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local isAutoFarmEnabled = false
+local isAutoUpgradeEnabled = false
+local isAutoRebirthEnabled = false
+
+local purchasePowerEvent = ReplicatedStorage.Events.PurchasePower
+local rebirthEvent = ReplicatedStorage.Events.RequestRebirth
+local slotUpgradeEvent = ReplicatedStorage.Events.RequestSlotUpgrade
 
 local function getCharacterRoot()
 	local character = player.Character or player.CharacterAdded:Wait()
@@ -70,6 +77,64 @@ local function triggerPrompt(prompt)
 	end)
 end
 
+local function getNormalizedRarity(item)
+	if not item then
+		return nil
+	end
+
+	local rarity = item:GetAttribute("Rarity")
+	if typeof(rarity) ~= "string" then
+		return nil
+	end
+
+	return string.lower(string.gsub(rarity, "%s+", ""))
+end
+
+local function pickBestBackpackItem()
+	local backpack = player:FindFirstChild("Backpack")
+	if not backpack then
+		return nil
+	end
+
+	local priority = {
+		exclusive = 1,
+		og = 2,
+		godly = 3,
+	}
+
+	local bestItem = nil
+	local bestPriority = nil
+
+	for _, item in ipairs(backpack:GetChildren()) do
+		local rarity = getNormalizedRarity(item)
+		if rarity and priority[rarity] then
+			local itemPriority = priority[rarity]
+			if not bestPriority or itemPriority < bestPriority then
+				bestItem = item
+				bestPriority = itemPriority
+			end
+		end
+	end
+
+	return bestItem
+end
+
+local function equipBestBackpackRarityItem()
+	local item = pickBestBackpackItem()
+	if not item then
+		return
+	end
+
+	local character = player.Character or player.CharacterAdded:Wait()
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+
+	if humanoid and item:IsA("Tool") then
+		humanoid:EquipTool(item)
+	elseif character then
+		item.Parent = character
+	end
+end
+
 local function loadRayfield()
 	local success, library = pcall(function()
 		return loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
@@ -86,20 +151,65 @@ local Rayfield = loadRayfield()
 
 if Rayfield then
 	local Window = Rayfield:CreateWindow({
-		Name = "Auto Farm",
-		LoadingTitle = "Auto Farm",
-		LoadingSubtitle = "by Copilot",
+		Name = "Break Tape For Brainrots Script",
+		LoadingTitle = "Break Tape For Brainrots Script",
+		LoadingSubtitle = "by Devkong",
 		ConfigurationSaving = false,
 		KeySystem = false,
 	})
 
-	local MainTab = Window:CreateTab("Main", 4483362458)
-	MainTab:CreateToggle({
+	local FarmTab = Window:CreateTab("Farm", 4483362458)
+	FarmTab:CreateToggle({
 		Name = "🤖 Auto Farm",
 		CurrentValue = false,
 		Flag = "AutoFarm",
 		Callback = function(value)
 			isAutoFarmEnabled = value
+		end,
+	})
+
+	FarmTab:CreateToggle({
+		Name = "⚙️ Auto Upgrade",
+		CurrentValue = false,
+		Flag = "AutoUpgrade",
+		Callback = function(value)
+			isAutoUpgradeEnabled = value
+		end,
+	})
+
+	FarmTab:CreateToggle({
+		Name = "🔁 Auto Rebirth",
+		CurrentValue = false,
+		Flag = "AutoRebirth",
+		Callback = function(value)
+			isAutoRebirthEnabled = value
+		end,
+	})
+
+	local ShopTab = Window:CreateTab("Shop", 4483362458)
+	ShopTab:CreateButton({
+		Name = "Buy +10 Power",
+		Callback = function()
+			if purchasePowerEvent then
+				purchasePowerEvent:FireServer(10)
+			end
+		end,
+	})
+
+	local UniversalTab = Window:CreateTab("Universal", 4483362458)
+	UniversalTab:CreateToggle({
+		Name = "🧊 Disable 3D Rendering",
+		CurrentValue = false,
+		Flag = "ThreeDRendering",
+		Callback = function(value)
+			game:GetService("RunService"):Set3dRenderingEnabled(not value)
+		end,
+	})
+
+	UniversalTab:CreateButton({
+		Name = "Pickup Best Rarity Item",
+		Callback = function()
+			equipBestBackpackRarityItem()
 		end,
 	})
 end
@@ -120,14 +230,45 @@ task.spawn(function()
 		local model = models[1]
 		if model then
 			teleportTo(model)
-			task.wait(1)
+			task.wait(0.5)
 
 			local prompt = findProximityPrompt(model)
 			triggerPrompt(prompt)
 
-			task.wait(1)
+			task.wait(0.5)
 			teleportTo(CFrame.new(-76, 6, -712))
-			task.wait(1)
+			task.wait(0.5)
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait()
+		if not isAutoUpgradeEnabled then
+			continue
+		end
+
+		for floor = 1, 10 do
+			for slot = 1, 10 do
+				if slotUpgradeEvent then
+					slotUpgradeEvent:FireServer("Floor" .. floor, "Slot" .. slot)
+				end
+				task.wait(0.05)
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if not isAutoRebirthEnabled then
+			continue
+		end
+
+		if rebirthEvent then
+			rebirthEvent:FireServer()
 		end
 	end
 end)
